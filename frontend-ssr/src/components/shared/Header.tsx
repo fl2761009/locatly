@@ -1,74 +1,102 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useState, useCallback } from 'react';
-import { computeUserHash } from '@/lib/auth';
-import { LoginModal } from '@/components/shared/LoginModal';
-import type { AuthUser } from '@/hooks/useAuth';
+import { useState } from "react";
+import { AdminPanel } from "./AdminPanel";
+import { useAuthContext } from "./AuthProvider";
+import { LoginModal } from "./LoginModal";
 
-interface HeaderProps {
-  currentUser: AuthUser | null;
-  onLogin: (username: string, password: string) => void;
-  onLogout: () => void;
-  isLoadingUsers: boolean;
-}
+export function Header() {
+	const { currentUser, isAdmin, logout } = useAuthContext();
+	const [showLogin, setShowLogin] = useState(false);
+	const [showAdmin, setShowAdmin] = useState(false);
 
-export function Header({ currentUser, onLogin, onLogout, isLoadingUsers }: HeaderProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+	return (
+		<header
+			style={{
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				padding: "12px 16px",
+				borderBottom: "1px solid #eee",
+			}}
+		>
+			<strong>Pocketly</strong>
+			<nav style={{ display: "flex", gap: 12, alignItems: "center" }}>
+				{currentUser ? (
+					<>
+						<span>
+							{currentUser.displayName}
+							{isAdmin && (
+								<span style={{ fontSize: 11, color: "#888" }}>
+									{" "}
+									({currentUser.role})
+								</span>
+							)}
+						</span>
+						{isAdmin && (
+							<button type="button" onClick={() => setShowAdmin(true)}>
+								Админка
+							</button>
+						)}
+						<button type="button" onClick={logout}>
+							Выйти
+						</button>
+					</>
+				) : (
+					<button type="button" onClick={() => setShowLogin(true)}>
+						Войти
+					</button>
+				)}
+			</nav>
 
-  const handleLoginClick = useCallback(() => {
-    if (currentUser) {
-      onLogout();
-      return;
-    }
-    setIsModalOpen(true);
-  }, [currentUser, onLogout]);
+			{showLogin && <LoginModal onClose={() => setShowLogin(false)} />}
 
-  return (
-    <>
-      <header className="header">
-        <div className="header-left">
-          <h1 className="logo">🛒 MyTests Store</h1>
-          <Link href="/map" className="header-link" style={{
-            color: 'rgba(255,255,255,0.8)',
-            textDecoration: 'none',
-            marginLeft: '1rem',
-            fontSize: '0.95rem',
-          }}>
-            📍 Карта
-          </Link>
-        </div>
-        <div className="header-right">
-          {currentUser ? (
-            <>
-              <span className="user-badge">
-                👤 {currentUser.displayName}
-              </span>
-              <button
-                className="btn-logout"
-                onClick={handleLoginClick}
-              >
-                Выйти
-              </button>
-            </>
-          ) : (
-            <button
-              className="btn-login"
-              onClick={handleLoginClick}
-              disabled={isLoadingUsers}
-            >
-              {isLoadingUsers ? '...' : 'Login'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <LoginModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onLogin={onLogin}
-        isLoading={isLoadingUsers}
-      />
-    </>
-  );
+			{showAdmin && (
+				<div
+					role="dialog"
+					aria-modal="true"
+					onClick={() => setShowAdmin(false)}
+					style={{
+						position: "fixed",
+						inset: 0,
+						background: "rgba(0,0,0,0.4)",
+						display: "grid",
+						placeItems: "center",
+						zIndex: 1000,
+					}}
+				>
+					<div
+						onClick={(e) => e.stopPropagation()}
+						style={{
+							background: "white",
+							padding: 16,
+							borderRadius: 12,
+							minWidth: 480,
+							maxWidth: "90vw",
+							maxHeight: "90vh",
+							overflow: "auto",
+							position: "relative",
+						}}
+					>
+						<button
+							type="button"
+							onClick={() => setShowAdmin(false)}
+							style={{
+								position: "absolute",
+								top: 8,
+								right: 12,
+								border: "none",
+								background: "transparent",
+								fontSize: 20,
+								cursor: "pointer",
+							}}
+						>
+							×
+						</button>
+						<AdminPanel />
+					</div>
+				</div>
+			)}
+		</header>
+	);
 }

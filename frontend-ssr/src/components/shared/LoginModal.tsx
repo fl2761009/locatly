@@ -1,75 +1,75 @@
-'use client';
+"use client";
 
-import { useState, useCallback } from 'react';
+import { type FormEvent, useState } from "react";
+import { useAuthContext } from "./AuthProvider";
 
-interface LoginModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onLogin: (username: string, password: string) => void;
-  isLoading: boolean;
-}
+export function LoginModal({ onClose }: { onClose?: () => void }) {
+	const { login, isLoading } = useAuthContext();
+	const [username, setUsername] = useState("");
+	const [password, setPassword] = useState("");
+	const [error, setError] = useState<string | null>(null);
 
-export function LoginModal({ isOpen, onClose, onLogin, isLoading }: LoginModalProps) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+	async function onSubmit(e: FormEvent) {
+		e.preventDefault();
+		setError(null);
+		try {
+			await login(username, password);
+			onClose?.();
+		} catch (err) {
+			setError((err as Error).message);
+		}
+	}
 
-  const handleSubmit = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (!username.trim() || !password.trim()) {
-      setError('Заполните все поля');
-      return;
-    }
-
-    try {
-      await onLogin(username, password);
-      onClose();
-      setUsername('');
-      setPassword('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка входа');
-    }
-  }, [username, password, onLogin, onClose]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose} aria-label="Закрыть">×</button>
-        <h2>Вход</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="login-username">Логин</label>
-            <input
-              id="login-username"
-              type="text"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              placeholder="Введите логин"
-              autoFocus
-              disabled={isLoading}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="login-password">Пароль</label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="Введите пароль"
-              disabled={isLoading}
-            />
-          </div>
-          {error && <div className="error-message">{error}</div>}
-          <button type="submit" className="btn-primary" disabled={isLoading}>
-            {isLoading ? 'Вход...' : 'Войти'}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+	return (
+		<div
+			role="dialog"
+			aria-modal="true"
+			style={{
+				position: "fixed",
+				inset: 0,
+				background: "rgba(0,0,0,0.4)",
+				display: "grid",
+				placeItems: "center",
+				zIndex: 1000,
+			}}
+		>
+			<form
+				onSubmit={onSubmit}
+				style={{
+					background: "white",
+					padding: 24,
+					borderRadius: 12,
+					minWidth: 320,
+					display: "grid",
+					gap: 12,
+				}}
+			>
+				<h2 style={{ margin: 0 }}>Вход</h2>
+				<input
+					value={username}
+					onChange={(e) => setUsername(e.target.value)}
+					placeholder="Логин"
+					autoComplete="username"
+					required
+				/>
+				<input
+					type="password"
+					value={password}
+					onChange={(e) => setPassword(e.target.value)}
+					placeholder="Пароль"
+					autoComplete="current-password"
+					required
+				/>
+				{error && <p style={{ color: "crimson", margin: 0 }}>{error}</p>}
+				<div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+					<button type="button" onClick={onClose}>
+						Отмена
+					</button>
+					<button type="submit" disabled={isLoading}>
+						{isLoading ? "…" : "Войти"}
+					</button>
+				</div>
+			</form>
+		</div>
+	);
 }

@@ -6,6 +6,7 @@ node_modules/
 .turbo/
 */.turbo/
 .next
+.yarn
 
 # Test reports
 playwright-report/
@@ -37,4 +38,4 @@ yarn.lock
 .env.*.local
 
 # Temporary data files (for GitHub raw export)
-tmp/
+# tmp/

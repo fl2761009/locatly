@@ -2,98 +2,84 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-	computeUserHash,
-	loadUsersFromGitHub,
-	type UserEntry,
+	type AuthUser,
+	login as apiLogin,
+	clearSession,
+	fetchProfile,
+	getStoredUser,
+	getToken,
 } from "@/lib/auth";
 
-export interface AuthUser {
-	username: string;
-	displayName: string;
+export interface UseAuthResult {
+	currentUser: AuthUser | null;
+	isAuthenticated: boolean;
+	isAdmin: boolean;
+	isLoading: boolean;
+	initialized: boolean;
+	login: (username: string, password: string) => Promise<void>;
+	logout: () => void;
 }
 
-const USERS_URL =
-	"https://raw.githubusercontent.com/fl2761009/pocketly-1/main/tmp/users.json";
-
-// Для локальной разработки раскомментируйте и замените URL:
-// const USERS_URL = 'http://localhost:3000/tmp/users.json';
-
-let cachedUsers: UserEntry[] | null = null;
-
-export function useAuth() {
+export function useAuth(): UseAuthResult {
 	const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-	const [isLoadingUsers, setIsLoadingUsers] = useState(false);
-	const [usersLoaded, setUsersLoaded] = useState(false);
+	const [isLoading, setIsLoading] = useState(false);
+	const [initialized, setInitialized] = useState(false);
 
-	// Загрузка пользователей при первом рендере
+	// При монтировании: если есть токен — проверить профиль
 	useEffect(() => {
-		let mounted = true;
+		let cancelled = false;
 
-		async function load() {
-			if (cachedUsers || mounted === false) return;
-			setIsLoadingUsers(true);
+		async function init() {
+			const token = getToken();
+			if (!token) {
+				if (!cancelled) setInitialized(true);
+				return;
+			}
+
+			// Оптимистично показываем сохранённого юзера
+			const stored = getStoredUser();
+			if (stored && !cancelled) setCurrentUser(stored);
+
 			try {
-				const users = await loadUsersFromGitHub(USERS_URL);
-				if (mounted) {
-					cachedUsers = users;
-					setUsersLoaded(true);
+				const fresh = await fetchProfile();
+				if (!cancelled) setCurrentUser(fresh);
+			} catch {
+				if (!cancelled) {
+					clearSession();
+					setCurrentUser(null);
 				}
-			} catch (err) {
-				console.error("[useAuth] Failed to load users:", err);
-				if (mounted) setUsersLoaded(true);
 			} finally {
-				if (mounted) setIsLoadingUsers(false);
+				if (!cancelled) setInitialized(true);
 			}
 		}
 
-		load();
-
+		init();
 		return () => {
-			mounted = false;
+			cancelled = true;
 		};
 	}, []);
 
-	const login = useCallback(
-		async (username: string, password: string) => {
-			// Ждем загрузки пользователей
-			if (!usersLoaded && !isLoadingUsers) {
-				try {
-					const users = await loadUsersFromGitHub(USERS_URL);
-					cachedUsers = users;
-					setUsersLoaded(true);
-				} catch (err) {
-					console.error("[useAuth] Failed to load users:", err);
-					throw new Error("Не удалось загрузить пользователей");
-				}
-			}
-
-			if (!cachedUsers) {
-				throw new Error("Пользователи не загружены");
-			}
-
-			const hash = await computeUserHash(username, password);
-			const match = cachedUsers.find((u) => u.hash === hash);
-
-			if (!match) {
-				throw new Error("Неверный логин или пароль");
-			}
-
-			setCurrentUser({
-				username: match.username,
-				displayName: match.displayName,
-			});
-		},
-		[usersLoaded, isLoadingUsers],
-	);
+	const login = useCallback(async (username: string, password: string) => {
+		setIsLoading(true);
+		try {
+			const { user } = await apiLogin(username, password);
+			setCurrentUser(user);
+		} finally {
+			setIsLoading(false);
+		}
+	}, []);
 
 	const logout = useCallback(() => {
+		clearSession();
 		setCurrentUser(null);
 	}, []);
 
 	return {
 		currentUser,
-		isLoadingUsers,
-		usersLoaded,
+		isAuthenticated: Boolean(currentUser),
+		isAdmin: currentUser?.role === "admin",
+		isLoading,
+		initialized,
 		login,
 		logout,
 	};

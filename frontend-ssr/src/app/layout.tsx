@@ -1,23 +1,22 @@
-import type { Metadata } from 'next';
-import { LayoutSwitcher } from '@/components/shared/LayoutSwitcher';
-import '@/lib/setup-generate-hash';
-import './globals.css';
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { AuthProvider } from "@/components/shared/AuthProvider";
+import { LayoutSwitcher } from "@/components/shared/LayoutSwitcher";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'Frontend SSR',
-  description: 'Next.js application with Capacitor support',
+	title: "Pocketly",
+	description: "Mini-game to kill time",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="ru">
-      <body>
-        <LayoutSwitcher>{children}</LayoutSwitcher>
-      </body>
-    </html>
-  );
+export default function RootLayout({ children }: { children: ReactNode }) {
+	return (
+		<html lang="ru">
+			<body>
+				<AuthProvider>
+					<LayoutSwitcher>{children}</LayoutSwitcher>
+				</AuthProvider>
+			</body>
+		</html>
+	);
 }

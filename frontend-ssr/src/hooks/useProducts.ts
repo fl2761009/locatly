@@ -12,7 +12,7 @@ export interface Product {
 }
 
 const PRODUCTS_URL =
-	"https://raw.githubusercontent.com/fl2761009/pocketly-1/main/tmp/products.json";
+	"https://raw.githubusercontent.com/fl2761009/passwordly/main/tmp/products.json";
 
 // Для локальной разработки раскомментируйте и замените URL:
 // const PRODUCTS_URL = 'http://localhost:3000/tmp/products.json';

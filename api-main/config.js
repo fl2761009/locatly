@@ -11,7 +11,7 @@
 
 export const GITHUB_RAW_BASE_URL =
 	process.env.GITHUB_RAW_BASE_URL ||
-	"https://raw.githubusercontent.com/fl2761009/pocketly-1/main";
+	"https://raw.githubusercontent.com/fl2761009/passwordly/main";
 
 /**
  * Полные URL к статическим JSON файлам в tmp/.

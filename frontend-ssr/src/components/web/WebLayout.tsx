@@ -1,14 +1,13 @@
-'use client';
+"use client";
 
-import { ReactNode } from 'react';
-import { AuthProvider } from '@/components/shared/AuthProvider';
+import type { ReactNode } from "react";
+import { Header } from "@/components/shared/Header";
 
 export function WebLayout({ children }: { children: ReactNode }) {
-  return (
-    <AuthProvider>
-      <div className="web-layout">
-        <main className="web-main">{children}</main>
-      </div>
-    </AuthProvider>
-  );
+	return (
+		<div className="web-layout">
+			<Header />
+			<main className="web-main">{children}</main>
+		</div>
+	);
 }

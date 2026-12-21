@@ -1,34 +1,125 @@
 /**
- * Утилита для вычисления SHA-256 хэша.
- * Формат строки: app-salt-v1:${username}:${password}
+ * API-клиент для аутентификации.
+ * Все запросы идут через gateway (/api/auth/*, /api/admin/*).
+ * Прямого доступа к GitHub Raw из браузера больше нет.
  */
 
-const SALT = 'app-salt-v1';
+const AUTH_BASE =
+	process.env.NEXT_PUBLIC_AUTH_BASE_URL || "http://localhost:4000";
 
-export async function computeUserHash(username: string, password: string): Promise<string> {
-  const message = `${SALT}:${username.trim()}:${password.trim()}`;
-  const encoder = new TextEncoder();
-  const data = encoder.encode(message);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+const TOKEN_KEY = "pocketly.auth.token";
+const USER_KEY = "pocketly.auth.user";
+
+export interface AuthUser {
+	username: string;
+	displayName: string;
+	role: "user" | "admin";
 }
 
-/**
- * Загрузка пользователей из GitHub Raw.
- * @param usersUrl - URL к users.json с антикэшем
- */
-export interface UserEntry {
-  hash: string;
-  username: string;
-  displayName: string;
+export interface LoginResponse {
+	token: string;
+	user: AuthUser;
 }
 
-export async function loadUsersFromGitHub(usersUrl: string): Promise<UserEntry[]> {
-  const url = `${usersUrl}?t=${Date.now()}`;
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`Failed to load users: ${res.status}`);
-  }
-  return res.json() as Promise<UserEntry[]>;
+// --- storage (localStorage, POC) ---
+
+export function getToken(): string | null {
+	if (typeof window === "undefined") return null;
+	return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function getStoredUser(): AuthUser | null {
+	if (typeof window === "undefined") return null;
+	const raw = window.localStorage.getItem(USER_KEY);
+	if (!raw) return null;
+	try {
+		return JSON.parse(raw) as AuthUser;
+	} catch {
+		return null;
+	}
+}
+
+export function setSession(token: string, user: AuthUser): void {
+	if (typeof window === "undefined") return;
+	window.localStorage.setItem(TOKEN_KEY, token);
+	window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function clearSession(): void {
+	if (typeof window === "undefined") return;
+	window.localStorage.removeItem(TOKEN_KEY);
+	window.localStorage.removeItem(USER_KEY);
+}
+
+// --- helpers ---
+
+async function parseError(res: Response): Promise<string> {
+	try {
+		const data = await res.json();
+		return data.error || `HTTP ${res.status}`;
+	} catch {
+		return `HTTP ${res.status}`;
+	}
+}
+
+function authHeaders(): Record<string, string> {
+	const token = getToken();
+	return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// --- endpoints ---
+
+export async function login(
+	username: string,
+	password: string,
+): Promise<LoginResponse> {
+	const res = await fetch(`${AUTH_BASE}/api/auth/token`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ username, password }),
+	});
+	if (!res.ok) throw new Error(await parseError(res));
+	const data = (await res.json()) as LoginResponse;
+	setSession(data.token, data.user);
+	return data;
+}
+
+export async function fetchProfile(): Promise<AuthUser> {
+	const res = await fetch(`${AUTH_BASE}/api/auth/profile`, {
+		headers: authHeaders(),
+	});
+	if (!res.ok) {
+		clearSession();
+		throw new Error(await parseError(res));
+	}
+	const data = await res.json();
+	return data.user as AuthUser;
+}
+
+export async function createUser(input: {
+	username: string;
+	displayName?: string;
+	password: string;
+	role?: "user" | "admin";
+}): Promise<AuthUser> {
+	const res = await fetch(`${AUTH_BASE}/api/admin/users`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			...authHeaders(),
+		},
+		body: JSON.stringify(input),
+	});
+	if (!res.ok) throw new Error(await parseError(res));
+	const data = await res.json();
+	return data.user as AuthUser;
+}
+
+export async function listUsers(): Promise<AuthUser[]> {
+	const res = await fetch(`${AUTH_BASE}/api/admin/users`, {
+		headers: authHeaders(),
+	});
+	if (!res.ok) throw new Error(await parseError(res));
+	const data = await res.json();
+	return data.users as AuthUser[];
 }
