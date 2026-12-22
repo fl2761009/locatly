@@ -1,11 +1,19 @@
 import cors from "cors";
 import express from "express";
+import { closeIssue, listJoinRequests } from "./auth/github-issues.js";
 import { requireAdmin, requireAuth } from "./auth/middleware.js";
 import { isLegacyUser, verifyPassword } from "./auth/passwords.js";
 import { rateLimit } from "./auth/rate-limit.js";
 import { signToken } from "./auth/tokens.js";
-import { addUser, loadUsers, usersBackend } from "./auth/users-store.js";
-import { GH_TOKEN, JWT_SECRET, PORT } from "./config.js";
+import {
+	addUser,
+	loadUsers,
+	publicView,
+	removeUser,
+	updateUser,
+	usersBackend,
+} from "./auth/users-store.js";
+import { GH_TOKEN, JOIN_REQUEST_LABEL, JWT_SECRET, PORT } from "./config.js";
 
 const app = express();
 app.use(cors());
@@ -15,7 +23,7 @@ app.use(express.json({ limit: "100kb" }));
 console.log(`[api-auth] users backend: ${usersBackend}`);
 if (usersBackend === "github" && !GH_TOKEN) {
 	console.warn(
-		"[api-auth] GH_TOKEN не задан — админка не сможет записывать users.json на GitHub",
+		"[api-auth] GH_TOKEN не задан — админка не сможет записывать users.json на GitHub; accept/reject заявок отключены",
 	);
 }
 if (usersBackend === "local") {
@@ -28,6 +36,7 @@ if (JWT_SECRET === "dev-secret-change-me") {
 		"[api-auth] JWT_SECRET не задан — используется dev-секрет. Задайте JWT_SECRET в env",
 	);
 }
+console.log(`[api-auth] join-request label: ${JOIN_REQUEST_LABEL}`);
 
 // --- Логин ---
 const loginLimiter = rateLimit({ windowMs: 60_000, max: 20 });
@@ -48,6 +57,10 @@ app.post("/api/auth/token", loginLimiter, async (req, res) => {
 
 		if (!user || !verifyPassword(password, user)) {
 			return res.status(401).json({ error: "Invalid credentials" });
+		}
+
+		if (user.banned) {
+			return res.status(403).json({ error: "Account banned" });
 		}
 
 		if (isLegacyUser(user)) {
@@ -72,22 +85,15 @@ app.post("/api/auth/token", loginLimiter, async (req, res) => {
 });
 
 // --- Профиль ---
-app.get("/api/auth/profile", requireAuth, async (req, res) => {
-	try {
-		const users = await loadUsers();
-		const user = users.find((u) => u.username === req.user.sub);
-		if (!user) return res.status(401).json({ error: "User not found" });
-		res.json({
-			user: {
-				username: user.username,
-				displayName: user.displayName,
-				role: user.role || "user",
-			},
-		});
-	} catch (err) {
-		console.error("[api-auth] /profile error:", err);
-		res.status(500).json({ error: "Internal error" });
-	}
+// requireAuth уже подтянул свежие role/name и проверил бан
+app.get("/api/auth/profile", requireAuth, (req, res) => {
+	res.json({
+		user: {
+			username: req.user.sub,
+			displayName: req.user.name,
+			role: req.user.role,
+		},
+	});
 });
 
 // --- Админ: добавить пользователя ---
@@ -98,27 +104,127 @@ app.post("/api/admin/users", requireAdmin, async (req, res) => {
 		res.status(201).json({ user: created });
 	} catch (err) {
 		const status = err.status || 400;
-		console.error("[api-auth] /admin/users error:", err.message);
+		console.error("[api-auth] POST /admin/users error:", err.message);
 		res.status(status).json({ error: err.message });
 	}
 });
 
-// --- Админ: список пользователей (без хешей!) ---
+// --- Админ: список пользователей (без хешей, с флагом banned) ---
 app.get("/api/admin/users", requireAdmin, async (_req, res) => {
 	try {
 		const users = await loadUsers();
-		res.json({
-			users: users.map((u) => ({
-				username: u.username,
-				displayName: u.displayName,
-				role: u.role || "user",
-			})),
-		});
+		res.json({ users: users.map(publicView) });
 	} catch (err) {
 		console.error("[api-auth] GET /admin/users error:", err);
 		res.status(500).json({ error: "Internal error" });
 	}
 });
+
+// --- Админ: удалить пользователя ---
+app.delete("/api/admin/users/:username", requireAdmin, async (req, res) => {
+	try {
+		const removed = await removeUser(req.params.username);
+		res.json({ user: removed });
+	} catch (err) {
+		console.error(
+			"[api-auth] DELETE /admin/users/:username error:",
+			err.message,
+		);
+		res.status(err.status || 500).json({ error: err.message });
+	}
+});
+
+// --- Админ: обновить пользователя (role / banned) ---
+app.patch("/api/admin/users/:username", requireAdmin, async (req, res) => {
+	try {
+		const updated = await updateUser(req.params.username, req.body || {});
+		res.json({ user: updated });
+	} catch (err) {
+		console.error(
+			"[api-auth] PATCH /admin/users/:username error:",
+			err.message,
+		);
+		res.status(err.status || 500).json({ error: err.message });
+	}
+});
+
+// --- Админ: заявки на вступление (GitHub Issues) ---
+app.get("/api/admin/join-requests", requireAdmin, async (_req, res) => {
+	try {
+		const requests = await listJoinRequests();
+		res.json({ requests, label: JOIN_REQUEST_LABEL });
+	} catch (err) {
+		console.error("[api-auth] GET /admin/join-requests error:", err.message);
+		res.status(err.status || 502).json({ error: err.message });
+	}
+});
+
+// --- Админ: принять заявку (создать юзера + закрыть issue) ---
+app.post(
+	"/api/admin/join-requests/:id/accept",
+	requireAdmin,
+	async (req, res) => {
+		try {
+			const id = Number(req.params.id);
+			if (!Number.isInteger(id) || id <= 0) {
+				return res.status(400).json({ error: "invalid issue id" });
+			}
+			const { password, role } = req.body || {};
+			if (typeof password !== "string" || password.length < 6) {
+				return res.status(400).json({
+					error:
+						"password required (min 6 chars) — admin sets initial password",
+				});
+			}
+
+			const requests = await listJoinRequests();
+			const request = requests.find((r) => r.id === id);
+			if (!request) {
+				return res.status(404).json({ error: "Join request not found" });
+			}
+
+			const created = await addUser({
+				username: request.nickname,
+				displayName: request.nickname,
+				password,
+				role: role === "admin" ? "admin" : "user",
+			});
+
+			await closeIssue(
+				id,
+				`Accepted as @${created.username} (role: ${created.role}).`,
+			);
+
+			res.status(201).json({ user: created, issueUrl: request.url });
+		} catch (err) {
+			console.error("[api-auth] accept join-request error:", err.message);
+			res.status(err.status || 500).json({ error: err.message });
+		}
+	},
+);
+
+// --- Админ: отклонить заявку ---
+app.post(
+	"/api/admin/join-requests/:id/reject",
+	requireAdmin,
+	async (req, res) => {
+		try {
+			const id = Number(req.params.id);
+			if (!Number.isInteger(id) || id <= 0) {
+				return res.status(400).json({ error: "invalid issue id" });
+			}
+			const reason =
+				typeof req.body?.reason === "string" && req.body.reason.trim()
+					? req.body.reason.trim()
+					: "Rejected.";
+			await closeIssue(id, reason);
+			res.json({ ok: true });
+		} catch (err) {
+			console.error("[api-auth] reject join-request error:", err.message);
+			res.status(err.status || 500).json({ error: err.message });
+		}
+	},
+);
 
 // --- Health ---
 app.get("/health", (_req, res) =>
@@ -126,6 +232,13 @@ app.get("/health", (_req, res) =>
 		service: "api-auth",
 		status: "ok",
 		usersBackend,
+		capabilities: {
+			write: usersBackend === "github" && !!GH_TOKEN,
+			joinRequests: {
+				list: true,
+				resolve: !!GH_TOKEN,
+			},
+		},
 	}),
 );
 

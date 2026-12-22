@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
+export const JOIN_REQUEST_LABEL =
+  process.env.JOIN_REQUEST_LABEL || "join-request";
 export const PORT = Number(process.env.PORT || 4001);
 
 export const GITHUB_RAW_BASE_URL =
