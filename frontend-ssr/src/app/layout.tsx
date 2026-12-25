@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
 	title: "Pocketly",
-	description: "Mini-game to kill time",
+	description: "Explore, connect, enjoy",
 };
 
 export const viewport: Viewport = {

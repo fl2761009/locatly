@@ -1,33 +1,36 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { type AuthUser, createUser, listUsers } from "@/lib/auth";
+import { useCallback, useEffect, useState } from "react";
+import { getIdentity } from "@/lib/container";
+import type { AuthUser } from "@/lib/ports/identity";
 import { useAuthContext } from "./AuthProvider";
+
+const GH_REPO = process.env.NEXT_PUBLIC_GH_REPO || "fl2761009/passwordy";
+const GH_BRANCH = process.env.NEXT_PUBLIC_GH_BRANCH || "main";
+const GH_USERS_PATH = process.env.NEXT_PUBLIC_GH_USERS_PATH || "tmp/users.json";
+const GH_EDIT_URL = `https://github.com/${GH_REPO}/edit/${GH_BRANCH}/${GH_USERS_PATH}`;
 
 export function AdminPanel() {
 	const { isAdmin, currentUser } = useAuthContext();
-	const [users, setUsers] = useState<AuthUser[] | null>(null);
-	const [loadingList, setLoadingList] = useState(false);
-	const [submitting, setSubmitting] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const [success, setSuccess] = useState<string | null>(null);
+	const identity = getIdentity();
+	const canWrite = typeof identity.createUser === "function";
 
-	const [username, setUsername] = useState("");
-	const [displayName, setDisplayName] = useState("");
-	const [password, setPassword] = useState("");
-	const [role, setRole] = useState<"user" | "admin">("user");
+	const [users, setUsers] = useState<AuthUser[] | null>(null);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 
 	const refreshUsers = useCallback(async () => {
 		try {
-			setLoadingList(true);
-			const list = await listUsers();
+			setLoading(true);
+			setError(null);
+			const list = await identity.listUsers();
 			setUsers(list);
 		} catch (e) {
 			setError((e as Error).message);
 		} finally {
-			setLoadingList(false);
+			setLoading(false);
 		}
-	}, []);
+	}, [identity]);
 
 	useEffect(() => {
 		if (isAdmin) refreshUsers();
@@ -41,111 +44,42 @@ export function AdminPanel() {
 		);
 	}
 
-	async function onSubmit(e: FormEvent) {
-		e.preventDefault();
-		setError(null);
-		setSuccess(null);
-		setSubmitting(true);
-		try {
-			await createUser({
-				username: username.trim(),
-				displayName: displayName.trim() || undefined,
-				password,
-				role,
-			});
-			setSuccess(`Пользователь «${username}» создан`);
-			setUsername("");
-			setDisplayName("");
-			setPassword("");
-			setRole("user");
-			await refreshUsers();
-		} catch (err) {
-			setError((err as Error).message);
-		} finally {
-			setSubmitting(false);
-		}
-	}
-
 	return (
 		<div className="grid gap-5">
 			<p className="text-xs text-neutral-500">
 				Вы вошли как <b>{currentUser?.username}</b>
 			</p>
 
-			<form onSubmit={onSubmit} className="grid gap-3">
-				<div>
-					<label htmlFor="admin-username" className="label">
-						Логин
-					</label>
-					<input
-						id="admin-username"
-						className="input"
-						value={username}
-						onChange={(e) => setUsername(e.target.value)}
-						pattern="[a-zA-Z0-9_.\-]{3,32}"
-						required
-						autoComplete="off"
-						disabled={submitting}
-					/>
-				</div>
-				<div>
-					<label htmlFor="admin-display" className="label">
-						Отображаемое имя
-					</label>
-					<input
-						id="admin-display"
-						className="input"
-						value={displayName}
-						onChange={(e) => setDisplayName(e.target.value)}
-						autoComplete="off"
-						disabled={submitting}
-					/>
-				</div>
-				<div>
-					<label htmlFor="admin-password" className="label">
-						Пароль
-					</label>
-					<input
-						id="admin-password"
-						type="password"
-						className="input"
-						value={password}
-						onChange={(e) => setPassword(e.target.value)}
-						minLength={6}
-						required
-						autoComplete="new-password"
-						disabled={submitting}
-					/>
-				</div>
-				<div>
-					<label htmlFor="admin-role" className="label">
-						Роль
-					</label>
-					<select
-						id="admin-role"
-						className="input"
-						value={role}
-						onChange={(e) => setRole(e.target.value as "user" | "admin")}
-						disabled={submitting}
+			{!canWrite && (
+				<div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm">
+					<p className="font-medium text-amber-900 mb-1">Read-only режим</p>
+					<p className="text-amber-800">
+						Приложение работает без сервера в данный момент. Чтобы добавить или
+						изменить пользователя:
+					</p>
+					<ol className="list-decimal list-inside mt-1 text-amber-800">
+						<li>
+							Сгенерируйте запись:{" "}
+							<code className="bg-amber-100 px-1 rounded">
+								node scripts/generate-user.js &lt;ник&gt; [user|admin]
+							</code>{" "}
+							— пароль уйдёт на email из заявки через GAS.
+						</li>
+						<li>
+							Скопируйте JSON в{" "}
+							<code className="bg-amber-100 px-1 rounded">{GH_USERS_PATH}</code>
+							.
+						</li>
+					</ol>
+					<a
+						href={GH_EDIT_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-block mt-2 text-amber-900 underline font-medium"
 					>
-						<option value="user">user</option>
-						<option value="admin">admin</option>
-					</select>
+						Редактировать на GitHub ↗
+					</a>
 				</div>
-				<button type="submit" className="btn-primary" disabled={submitting}>
-					{submitting ? "Сохраняем…" : "Добавить пользователя"}
-				</button>
-			</form>
-
-			{error && (
-				<p role="alert" className="text-sm text-red-600">
-					Ошибка: {error}
-				</p>
-			)}
-			{success && (
-				<p role="status" className="text-sm text-green-700">
-					{success}
-				</p>
 			)}
 
 			<hr className="border-neutral-200" />
@@ -155,12 +89,22 @@ export function AdminPanel() {
 				<button
 					type="button"
 					onClick={refreshUsers}
-					disabled={loadingList}
+					disabled={loading}
 					className="btn-ghost px-3 text-sm"
 				>
-					{loadingList ? "Загрузка…" : "Обновить"}
+					{loading ? "Загрузка…" : "Обновить"}
 				</button>
 			</div>
+
+			{error && (
+				<p role="alert" className="text-sm text-red-600">
+					{error}
+				</p>
+			)}
+
+			{users && users.length === 0 && (
+				<p className="text-sm text-neutral-500">Пока никого нет.</p>
+			)}
 
 			{users && users.length > 0 && (
 				<ul className="rounded-xl border border-neutral-200 divide-y divide-neutral-200 overflow-hidden">
@@ -170,7 +114,12 @@ export function AdminPanel() {
 							className="flex items-center justify-between gap-3 px-3 py-2.5"
 						>
 							<div className="min-w-0">
-								<p className="font-medium truncate">{u.username}</p>
+								<p className="font-medium truncate">
+									{u.username}
+									{u.banned && (
+										<span className="ml-2 text-xs text-red-600">забанен</span>
+									)}
+								</p>
 								<p className="text-xs text-neutral-500 truncate">
 									{u.displayName}
 								</p>

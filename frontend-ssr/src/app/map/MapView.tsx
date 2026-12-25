@@ -25,17 +25,13 @@ export function MapView({
 
 	const { L, ready } = useLeaflet();
 
-	// Колбэки в ref — чтобы эффект создания карты не пересоздавался
-	// при смене инлайн-функций в пропсах.
 	const callbacksRef = useRef({ onPinSelect, onMapClick });
 	callbacksRef.current = { onPinSelect, onMapClick };
 
-	// Создаём карту один раз
 	useEffect(() => {
 		if (!ready || !L || !containerRef.current || mapRef.current) return;
 
 		const map = L.map(containerRef.current).setView(center, 13);
-
 		L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 			attribution: "&copy; OpenStreetMap contributors",
 			maxZoom: 19,
@@ -55,7 +51,6 @@ export function MapView({
 		};
 	}, [ready, L, center]);
 
-	// Синкаем маркеры при изменении pins
 	useEffect(() => {
 		if (!L || !markersRef.current) return;
 		const group = markersRef.current;
@@ -69,5 +64,5 @@ export function MapView({
 		}
 	}, [pins, L]);
 
-	return <div ref={containerRef} style={{ width: "100%", height: "100%" }} />;
+	return <div ref={containerRef} className="w-full h-full" />;
 }

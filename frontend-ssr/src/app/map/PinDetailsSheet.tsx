@@ -1,7 +1,8 @@
 "use client";
 
-import type { AuthUser } from "@/lib/auth";
+import { useSwipe } from "@/hooks/useSwipe";
 import { type GeoPin, timeRemaining } from "@/lib/geo-api";
+import type { AuthUser } from "@/lib/ports/identity";
 
 interface PinDetailsSheetProps {
 	pin: GeoPin;
@@ -21,97 +22,77 @@ export function PinDetailsSheet({
 	onDelete,
 }: PinDetailsSheetProps) {
 	const isOwn = currentUser?.username === pin.username;
+	const swipe = useSwipe({ onSwipeDown: onClose });
 
 	return (
 		<div
-			style={{
-				position: "absolute",
-				bottom: 0,
-				left: 0,
-				right: 0,
-				background: "#fff",
-				borderRadius: "16px 16px 0 0",
-				padding: "1.5rem",
-				boxShadow: "0 -4px 20px rgba(0,0,0,0.15)",
-				zIndex: 600,
-				maxHeight: "40vh",
-				overflowY: "auto",
-			}}
+			role="dialog"
+			aria-modal="false"
+			aria-labelledby="pin-sheet-title"
+			className="fixed inset-x-0 bottom-0 z-modal bg-white rounded-t-2xl shadow-2xl
+			           max-h-[60dvh] flex flex-col
+			           pb-[env(safe-area-inset-bottom)]"
 		>
-			<div
-				style={{
-					display: "flex",
-					justifyContent: "space-between",
-					alignItems: "flex-start",
-				}}
-			>
-				<div>
-					<h3 style={{ margin: 0, fontSize: "1.1rem" }}>{pin.displayName}</h3>
-					<p style={{ margin: "0.5rem 0", fontSize: "0.95rem", color: "#333" }}>
+			{/* Drag handle + swipe area */}
+			<div {...swipe} className="shrink-0 pt-2 pb-1">
+				<div
+					className="w-10 h-1 rounded-full bg-neutral-300 mx-auto"
+					aria-hidden="true"
+				/>
+			</div>
+
+			<div className="flex items-start justify-between gap-3 px-4 pb-3">
+				<div className="min-w-0">
+					<h3 id="pin-sheet-title" className="text-lg font-semibold truncate">
+						{pin.displayName}
+					</h3>
+					<p className="mt-1 text-sm text-neutral-700 break-words">
 						{pin.statusText}
 					</p>
-					<span style={{ fontSize: "0.8rem", color: "#888" }}>
+					<span className="mt-2 inline-block text-xs text-neutral-500">
 						⏱ Осталось: {timeRemaining(pin.expiresAt)}
 					</span>
 				</div>
 				<button
+					type="button"
 					onClick={onClose}
-					style={{
-						background: "none",
-						border: "none",
-						fontSize: "1.5rem",
-						cursor: "pointer",
-						color: "#999",
-					}}
 					aria-label="Закрыть"
+					className="btn-icon text-xl leading-none shrink-0"
 				>
 					×
 				</button>
 			</div>
 
-			{currentUser && !isOwn && (
-				<div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-					<button
-						className="btn-primary"
-						style={{
-							flex: 1,
-							background: "#f39c12",
-							fontSize: "0.85rem",
-							padding: "0.5rem",
-						}}
-						onClick={onReport}
-					>
-						🚩 Пожаловаться
-					</button>
-					<button
-						className="btn-primary"
-						style={{
-							flex: 1,
-							background: "#e74c3c",
-							fontSize: "0.85rem",
-							padding: "0.5rem",
-						}}
-						onClick={onBlock}
-					>
-						🚫 Заблокировать
-					</button>
-				</div>
-			)}
+			<div className="px-4 pb-4 overflow-auto">
+				{currentUser && !isOwn && (
+					<div className="flex gap-2">
+						<button
+							type="button"
+							className="btn-secondary flex-1 text-sm !bg-amber-100 !text-amber-900 hover:!bg-amber-200"
+							onClick={onReport}
+						>
+							🚩 Пожаловаться
+						</button>
+						<button
+							type="button"
+							className="btn-secondary flex-1 text-sm !bg-red-100 !text-red-900 hover:!bg-red-200"
+							onClick={onBlock}
+						>
+							🚫 Заблокировать
+						</button>
+					</div>
+				)}
 
-			{isOwn && (
-				<button
-					className="btn-primary"
-					style={{
-						marginTop: "1rem",
-						background: "#e74c3c",
-						fontSize: "0.85rem",
-						padding: "0.5rem",
-					}}
-					onClick={onDelete}
-				>
-					🗑 Удалить мою метку
-				</button>
-			)}
+				{isOwn && (
+					<button
+						type="button"
+						className="btn-danger w-full text-sm"
+						onClick={onDelete}
+					>
+						🗑 Удалить мою метку
+					</button>
+				)}
+			</div>
 		</div>
 	);
 }

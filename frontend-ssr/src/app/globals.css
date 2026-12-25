@@ -9,6 +9,8 @@
   /* Подставьте ваши точные значения из старого tailwind.config.* */
   --z-index-header: 40;
   --z-index-nav: 50;
+  --z-index-modal: 1000;
+  --z-index-toast: 1100;
 }
 
 @layer base {
@@ -48,6 +50,10 @@
          px-4 rounded-lg font-medium text-sm
          transition-colors select-none
          disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700 active:bg-red-800;
 }
 
 @layer components {
@@ -96,5 +102,11 @@
     @apply fixed bottom-0 inset-x-0 z-nav bg-white/95 backdrop-blur
            border-t border-neutral-200
            pb-[env(safe-area-inset-bottom)];
+  }
+  /* Когда в main рендерится карта — убираем padding, чтобы карта была edge-to-edge */
+  main:has([data-map-page]) {
+    padding: 0;
+    max-width: none;
+    overflow: hidden;
   }
 }

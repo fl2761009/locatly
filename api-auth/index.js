@@ -1,8 +1,7 @@
 import cors from "cors";
 import express from "express";
-import { closeIssue, listJoinRequests } from "./auth/github-issues.js";
 import { requireAdmin, requireAuth } from "./auth/middleware.js";
-import { isLegacyUser, verifyPassword } from "./auth/passwords.js";
+import { verifyPassword } from "./auth/passwords.js";
 import { rateLimit } from "./auth/rate-limit.js";
 import { signToken } from "./auth/tokens.js";
 import {
@@ -13,7 +12,7 @@ import {
 	updateUser,
 	usersBackend,
 } from "./auth/users-store.js";
-import { GH_TOKEN, JOIN_REQUEST_LABEL, JWT_SECRET, PORT } from "./config.js";
+import { GH_TOKEN, JWT_SECRET, PORT } from "./config.js";
 
 const app = express();
 app.use(cors());
@@ -36,7 +35,6 @@ if (JWT_SECRET === "dev-secret-change-me") {
 		"[api-auth] JWT_SECRET не задан — используется dev-секрет. Задайте JWT_SECRET в env",
 	);
 }
-console.log(`[api-auth] join-request label: ${JOIN_REQUEST_LABEL}`);
 
 // --- Логин ---
 const loginLimiter = rateLimit({ windowMs: 60_000, max: 20 });
@@ -61,12 +59,6 @@ app.post("/api/auth/token", loginLimiter, async (req, res) => {
 
 		if (user.banned) {
 			return res.status(403).json({ error: "Account banned" });
-		}
-
-		if (isLegacyUser(user)) {
-			console.warn(
-				`[api-auth] user "${user.username}" still uses legacy SHA-256 password — consider migrating`,
-			);
 		}
 
 		const token = signToken(user);
@@ -147,61 +139,6 @@ app.patch("/api/admin/users/:username", requireAdmin, async (req, res) => {
 		res.status(err.status || 500).json({ error: err.message });
 	}
 });
-
-// --- Админ: заявки на вступление (GitHub Issues) ---
-app.get("/api/admin/join-requests", requireAdmin, async (_req, res) => {
-	try {
-		const requests = await listJoinRequests();
-		res.json({ requests, label: JOIN_REQUEST_LABEL });
-	} catch (err) {
-		console.error("[api-auth] GET /admin/join-requests error:", err.message);
-		res.status(err.status || 502).json({ error: err.message });
-	}
-});
-
-// --- Админ: принять заявку (создать юзера + закрыть issue) ---
-app.post(
-	"/api/admin/join-requests/:id/accept",
-	requireAdmin,
-	async (req, res) => {
-		try {
-			const id = Number(req.params.id);
-			if (!Number.isInteger(id) || id <= 0) {
-				return res.status(400).json({ error: "invalid issue id" });
-			}
-			const { password, role } = req.body || {};
-			if (typeof password !== "string" || password.length < 6) {
-				return res.status(400).json({
-					error:
-						"password required (min 6 chars) — admin sets initial password",
-				});
-			}
-
-			const requests = await listJoinRequests();
-			const request = requests.find((r) => r.id === id);
-			if (!request) {
-				return res.status(404).json({ error: "Join request not found" });
-			}
-
-			const created = await addUser({
-				username: request.nickname,
-				displayName: request.nickname,
-				password,
-				role: role === "admin" ? "admin" : "user",
-			});
-
-			await closeIssue(
-				id,
-				`Accepted as @${created.username} (role: ${created.role}).`,
-			);
-
-			res.status(201).json({ user: created, issueUrl: request.url });
-		} catch (err) {
-			console.error("[api-auth] accept join-request error:", err.message);
-			res.status(err.status || 500).json({ error: err.message });
-		}
-	},
-);
 
 // --- Админ: отклонить заявку ---
 app.post(

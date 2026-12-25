@@ -1,6 +1,6 @@
 "use client";
 
-import type { AuthUser } from "@/lib/auth";
+import type { AuthUser } from "@/lib/ports/identity";
 
 interface MapFABProps {
 	currentUser: AuthUser | null;
@@ -17,47 +17,29 @@ export function MapFAB({
 	onDelete,
 	offsetForSheet,
 }: MapFABProps) {
-	const bottom = offsetForSheet ? "20vh" : "1.5rem";
-	const positionStyle = {
-		position: "absolute" as const,
-		bottom,
-		right: "1.5rem",
-		zIndex: 500,
-	};
+	const pos = offsetForSheet
+		? "bottom-[calc(45vh+env(safe-area-inset-bottom))]"
+		: "bottom-[calc(4rem+env(safe-area-inset-bottom))]";
 
 	if (!currentUser) {
 		return (
 			<div
-				style={{
-					...positionStyle,
-					background: "rgba(255,255,255,0.95)",
-					borderRadius: "12px",
-					padding: "0.75rem 1rem",
-					boxShadow: "0 4px 15px rgba(0,0,0,0.2)",
-					fontSize: "0.85rem",
-					color: "#555",
-					maxWidth: "250px",
-				}}
+				className={`absolute ${pos} right-4 z-modal max-w-[260px] transition-all`}
 			>
-				Войдите в аккаунт, чтобы отметиться на карте
+				<div className="bg-white/95 backdrop-blur rounded-xl px-4 py-3 shadow-lg text-sm text-neutral-600">
+					Войдите в аккаунт, чтобы отметиться на карте
+				</div>
 			</div>
 		);
 	}
 
 	if (hasActivePin) {
 		return (
-			<div style={positionStyle}>
+			<div className={`absolute ${pos} right-4 z-modal transition-all`}>
 				<button
-					className="btn-primary"
-					style={{
-						width: "auto",
-						padding: "0.75rem 1.25rem",
-						borderRadius: "50px",
-						background: "#e74c3c",
-						fontSize: "0.9rem",
-						boxShadow: "0 4px 15px rgba(0,0,0,0.3)",
-					}}
+					type="button"
 					onClick={onDelete}
+					className="btn-danger !rounded-full px-5 shadow-lg"
 				>
 					🗑 Удалить мою метку
 				</button>
@@ -66,17 +48,11 @@ export function MapFAB({
 	}
 
 	return (
-		<div style={positionStyle}>
+		<div className={`absolute ${pos} right-4 z-modal transition-all`}>
 			<button
-				className="btn-primary"
-				style={{
-					width: "auto",
-					padding: "0.75rem 1.25rem",
-					borderRadius: "50px",
-					fontSize: "0.95rem",
-					boxShadow: "0 4px 15px rgba(0,0,0,0.3)",
-				}}
+				type="button"
 				onClick={onCreate}
+				className="btn-primary !rounded-full px-5 shadow-lg"
 			>
 				📍 Отметиться сегодня
 			</button>
