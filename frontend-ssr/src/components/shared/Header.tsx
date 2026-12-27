@@ -8,7 +8,7 @@ import { Dialog } from "./Dialog";
 import { LoginModal } from "./LoginModal";
 
 export function Header() {
-	const { currentUser, isAdmin, logout } = useAuthContext();
+	const { currentUser, isAdmin, isLoading, logout } = useAuthContext();
 	const [showLogin, setShowLogin] = useState(false);
 	const [showAdmin, setShowAdmin] = useState(false);
 
@@ -56,6 +56,12 @@ export function Header() {
 									Выйти
 								</button>
 							</>
+						) : isLoading ? (
+							<span
+								aria-busy="true"
+								aria-label="Проверка сессии"
+								className="inline-block w-16 h-8 rounded-md bg-neutral-100 animate-pulse"
+							/>
 						) : (
 							<button
 								type="button"

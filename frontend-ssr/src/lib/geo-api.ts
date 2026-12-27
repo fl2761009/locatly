@@ -1,4 +1,4 @@
-import type { AuthUser } from "./auth";
+import type { AuthUser } from "./ports/identity";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -19,6 +19,12 @@ export interface CreatePinInput {
 	lat: number;
 	lng: number;
 	statusText: string;
+}
+
+let currentHybridToken: string | null = null;
+
+export function setHybridToken(token: string | null) {
+	currentHybridToken = token;
 }
 
 export function timeRemaining(expiresAt: number): string {

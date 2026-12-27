@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuthContext } from "@/components/shared/AuthProvider";
+import { useHybridAuthContext } from "@/components/shared/HybridAuthProvider";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { usePins } from "@/hooks/usePins";
 import { useRulesAcceptance } from "@/hooks/useRulesAcceptance";
@@ -12,6 +13,7 @@ import {
 	deleteMyPin,
 	type GeoPin,
 	reportPin,
+	setHybridToken,
 } from "@/lib/geo-api";
 import { BlockModal } from "./BlockModal";
 import { CreatePinModal } from "./CreatePinModal";
@@ -20,9 +22,11 @@ import { MapView } from "./MapView";
 import { PinDetailsSheet } from "./PinDetailsSheet";
 import { ReportModal } from "./ReportModal";
 import { RulesModal } from "./RulesModal";
+import { TrustBadge } from "./TrustBadge";
 
 export function MapContent() {
 	const { currentUser } = useAuthContext();
+	const { passport } = useHybridAuthContext();
 	const { pins, loading, error, refresh, setError } = usePins(currentUser);
 	const { location: userLocation, request: requestGeolocation } =
 		useGeolocation(DEFAULT_CENTER);
@@ -35,6 +39,13 @@ export function MapContent() {
 	);
 	const [reportOpen, setReportOpen] = useState(false);
 	const [blockOpen, setBlockOpen] = useState(false);
+
+	// Прокидываем гибридный токен в geo-api. Как только паспорт готов
+	// (provisional → ready), токен обновляется. На unmount — чистим.
+	useEffect(() => {
+		setHybridToken(passport?.token ?? null);
+		return () => setHybridToken(null);
+	}, [passport?.token]);
 
 	const closeCreateModal = useCallback(() => {
 		setCreateOpen(false);
@@ -86,7 +97,7 @@ export function MapContent() {
 	);
 
 	const handleBlock = useCallback(async () => {
-		if (!currentUser || !selectedPin) return;
+		if (!currentUser || !selectedPin) throw new Error("Нет данных");
 		await blockUser(currentUser, selectedPin.username);
 		setBlockOpen(false);
 		setSelectedPin(null);
@@ -103,6 +114,11 @@ export function MapContent() {
 				onMapClick={handleMapClick}
 				center={DEFAULT_CENTER}
 			/>
+
+			{/* Бейдж доверия — top-16, чтобы не пересекаться с loading/error на top-4 */}
+			<div className="fixed top-16 right-4 z-40">
+				<TrustBadge />
+			</div>
 
 			{loading && (
 				<div

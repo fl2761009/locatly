@@ -9,7 +9,11 @@ export function MapAuthGate() {
 	const [showLogin, setShowLogin] = useState(false);
 
 	return (
-		<div data-map-page className="relative h-full isolate">
+		<div
+			data-map-page
+			data-testid="map-auth-gate"
+			className="relative h-full isolate"
+		>
 			<MapView
 				pins={[]}
 				onPinSelect={() => {}}

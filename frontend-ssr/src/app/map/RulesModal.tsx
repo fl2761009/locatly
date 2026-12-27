@@ -27,6 +27,8 @@ export function RulesModal({ onAccept }: { onAccept: () => void }) {
 						type="button"
 						onClick={onAccept}
 						className="btn-primary w-full"
+						// eslint-disable-next-line jsx-a11y/no-autofocus
+						autoFocus
 					>
 						Согласен
 					</button>

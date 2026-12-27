@@ -1,5 +1,6 @@
 "use client";
 
+import { useDevice } from "@/hooks/useDevice";
 import type { AuthUser } from "@/lib/ports/identity";
 
 interface MapFABProps {
@@ -17,9 +18,19 @@ export function MapFAB({
 	onDelete,
 	offsetForSheet,
 }: MapFABProps) {
-	const pos = offsetForSheet
-		? "bottom-[calc(45vh+env(safe-area-inset-bottom))]"
-		: "bottom-[calc(4rem+env(safe-area-inset-bottom))]";
+	const { isMobile } = useDevice();
+
+	// Мобильный: FAB над MobileBottomNav (h-14 = 3.5rem = 56px) с зазором 1rem.
+	// safe-area-inset-bottom добавляется, потому что nav сам его резервирует.
+	// При открытой sheet поднимаем до 45vh (sheet max-h-[60dvh]).
+	//
+	// Десктоп: nav нет, sheet по центру — FAB справа не пересекается,
+	// offsetForSheet не нужен, bottom-6 = 24px.
+	const pos = isMobile
+		? offsetForSheet
+			? "bottom-[calc(45vh+env(safe-area-inset-bottom))]"
+			: "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
+		: "bottom-6";
 
 	if (!currentUser) {
 		return (
